@@ -56,12 +56,23 @@ def tempo_do_nome(nome: str, padrao: str, fuso: str) -> datetime | None:
     return datetime.strptime(m.group(0), padrao).replace(tzinfo=ZoneInfo(fuso)).astimezone(UTC)
 
 
-def _registro(linha, nome, i, t, t0, img, hash_fonte) -> dict:
+def reduzir(img, cfg: dict):
+    """Reduz para extracao.lado_maior_px (ex.: vídeo 4K -> 1920). Retorna (img, escala)."""
+    lim = cfg["extracao"].get("lado_maior_px")
+    h, w = img.shape[:2]
+    if not lim or max(h, w) <= lim:
+        return img, 1.0
+    e = lim / max(h, w)
+    return cv2.resize(img, (round(w * e), round(h * e)), interpolation=cv2.INTER_AREA), e
+
+
+def _registro(linha, nome, i, t, t0, img, hash_fonte, escala=1.0) -> dict:
     h, w = img.shape[:2]
     # formato FIXO (sempre com milissegundos): misturar "...:00+00:00" e "...:00.500+00:00" quebra o pandas
     return {"video_id": linha["video_id"], "quadro": nome, "indice": i,
             "t_utc": t.astimezone(UTC).isoformat(timespec="milliseconds"),
-            "t_rel_s": (t - t0).total_seconds(), "largura": w, "altura": h, "sha256_fonte": hash_fonte}
+            "t_rel_s": (t - t0).total_seconds(), "largura": w, "altura": h,
+            "escala_vs_original": round(escala, 6), "sha256_fonte": hash_fonte}
 
 
 def extrair_video(cfg: dict, linha: pd.Series, destino: Path) -> list[dict]:
@@ -83,8 +94,9 @@ def extrair_video(cfg: dict, linha: pd.Series, destino: Path) -> list[dict]:
             # índice/fps é determinístico; POS_MSEC varia entre backends (aponta p/ quadro seguinte em alguns)
             t = t0 + timedelta(seconds=i / fps)
             nome = f"{linha['video_id']}_{i:06d}.{cfg['extracao']['formato']}"
+            quadro, esc = reduzir(quadro, cfg)
             cv2.imwrite(str(destino / nome), quadro)
-            regs.append(_registro(linha, nome, i, t, t0, quadro, hash_fonte))
+            regs.append(_registro(linha, nome, i, t, t0, quadro, hash_fonte, esc))
         i += 1
     cap.release()
     return regs
@@ -113,8 +125,9 @@ def extrair_imagens(cfg: dict, linha: pd.Series, destino: Path) -> list[dict]:
             print(f"  aviso: não consegui ler {arquivos[k].name}; ignorado")
             continue
         nome = f"{linha['video_id']}_{i:06d}.{cfg['extracao']['formato']}"
+        img, esc = reduzir(img, cfg)
         cv2.imwrite(str(destino / nome), img)
-        r = _registro(linha, nome, i, tempos[k], t0, img, sha256_arquivo(arquivos[k]))
+        r = _registro(linha, nome, i, tempos[k], t0, img, sha256_arquivo(arquivos[k]), esc)
         regs.append(r | {"arquivo_original": arquivos[k].name})
     return regs
 

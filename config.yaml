@@ -21,12 +21,13 @@ caminhos:
 extracao:
   fps_amostragem: 2        # quadros/s extraídos (vídeo). Sequência de imagens: usa todas
   formato: png
+  lado_maior_px: 1920       # reduz quadros maiores (ex.: 4K); a escala fica em quadros.csv
 
 divisao:
-  modo: grupos             # grupos (>= 3 vídeos/dias) | blocos (poucos vídeos: cortes temporais)
-  buffer_s: 5.0            # modo blocos: descarta quadros a menos disso de cada fronteira
+  modo: blocos             # grupos (>= 3 vídeos/dias) | blocos (poucos vídeos: cortes temporais)
+  buffer_s: 1.5            # modo blocos: descarta quadros a menos disso de cada fronteira (vídeo curto: 1–2 s)
   agrupar_por: [local, data_local]   # grupos inteiros vão para um único conjunto
-  proporcoes: {treino: 0.7, val: 0.15, teste: 0.15}
+  proporcoes: {treino: 0.6, val: 0.2, teste: 0.2}   # vídeo de 33 s: blocos de ~20 / 7 / 7 s
   # Opcional: forçar o vídeo do próprio grupo como teste independente
   grupos_teste_forcados: []
 
