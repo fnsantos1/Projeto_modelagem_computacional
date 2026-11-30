@@ -1,0 +1,11 @@
+# Versões mínimas testadas; congele as versões exatas com: pip freeze > experimentos/ambiente.txt
+ultralytics>=8.3.0        # YOLO (detecção) e SAM/SAM2 (segmentação por prompt de caixa)
+opencv-contrib-python>=4.9 # leitura de vídeo, morfologia, dnn_superres (FSRCNN/ESPCN)
+numpy>=1.26
+pandas>=2.1
+pyyaml>=6.0
+xarray>=2024.1
+netCDF4>=1.6
+scipy>=1.11
+cdsapi>=0.7               # download do ERA5 (Copernicus Climate Data Store)
+matplotlib>=3.8

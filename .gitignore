@@ -1,0 +1,16 @@
+# Dados e resultados ficam fora do Git (grandes e/ou com licença própria).
+# Mantém só a estrutura de pastas (.gitkeep).
+dados/**
+!dados/**/
+!dados/**/.gitkeep
+resultados/**
+!resultados/.gitkeep
+experimentos/*/
+modelos/
+*.pt
+*.pb
+*.nc
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
