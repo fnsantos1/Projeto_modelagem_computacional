@@ -83,9 +83,17 @@ Semente em `config.yaml`; `experimentos/registro.csv` guarda commit, hash da con
 (hash da lista de quadros + rótulos, gerado pelo s02),
 métricas e artefatos; `ambiente.json` guarda versões de python/torch/ultralytics. Rode `pip freeze > experimentos/ambiente.txt`.
 
-## 9. Teste do próprio código
-O pipeline foi executado de ponta a ponta com uma webcam **sintética** (3 dias, pluma de vapor + nuvens
-distratoras, ERA5 falso com vento conhecido). Isso testa o código, **não** o desempenho em dados reais.
+## 9. Como testar
+```bash
+pip install -r requirements.txt
+python testes/teste_ponta_a_ponta.py             # rápido, ~30 s, sem YOLO/SAM
+python testes/teste_ponta_a_ponta.py --completo  # treina YOLO e roda SAM2, ~10–15 min em CPU
+```
+O teste gera uma webcam **sintética** (3 dias, chaminé com pluma de vapor, nuvens como distratores,
+ERA5 falso com vento para leste nos dias 1–2 e para oeste no dia 3) numa cópia em `testes/saida/`,
+roda as etapas e verifica horários em UTC, divisão sem vazamento, direção do vento recuperada e
+avaliação sem vazamento. Termina com `TUDO CERTO` ou lista as falhas. Seus dados reais não são tocados.
+Isso testa o código, **não** o desempenho em dados reais.
 
 | Etapa | Testado? |
 |---|---|
