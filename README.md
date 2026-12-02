@@ -1,9 +1,21 @@
-# Detecção e análise de pluma (vídeo → YOLO → SAM → análise temporal → ERA5)
+# Detecção e análise de pluma
 
-Fluxo reprodutível para detectar plumas em vídeo, segmentá-las, medir atributos visuais
-(em pixels), acompanhar a evolução temporal e comparar o deslocamento aparente com o vento ERA5.
+Este projeto detecta plumas em vídeo ou em imagens de webcam, segmenta cada uma, mede atributos visuais em pixels, acompanha como elas mudam ao longo do tempo e compara o deslocamento observado com o vento do ERA5. O detector é um YOLO e a segmentação usa o SAM2.
 
-## 1. Estrutura
+## Situação atual
+
+O primeiro vídeo real é `CHAMINE_20261130`: 33 s de uma chaminé industrial soltando vapor, gravados com celular em 4K. Os 67 quadros já foram extraídos e pré-anotados com o SAM2, mas as máscaras ainda não passaram por revisão humana e o YOLO ainda não foi treinado com elas. O horário vem do nome do arquivo do WhatsApp e o fuso foi suposto; local e direção da câmera ainda não foram informados, então a comparação com o ERA5 está pendente.
+
+## Instalação
+
+```bash
+pip install -r requirements.txt
+```
+
+Na primeira execução, o ultralytics baixa os pesos do YOLO11n e do SAM2 (cerca de 170 MB).
+
+## Estrutura
+
 ```
 config.yaml            parâmetros únicos (cópia salva a cada experimento)
 requirements.txt
@@ -19,90 +31,107 @@ experimentos/          registro.csv + 1 pasta por execução (config, pesos, mé
 resultados/<video>/    atributos.csv, trilhas.csv, era5_por_quadro.csv, figuras
 ```
 
-## 2. Fonte dos dados (pluma SEM foco de fogo)
-Sem local para gravar, use **câmeras públicas fixas** com local e horário conhecidos (necessários para o ERA5):
-- **webcams de vulcão** (pluma de vapor/gás): ex. INGV (Etna, Stromboli), USGS (Kīlauea), CENAPRED (Popocatépetl);
-- **chaminés / torres de resfriamento** industriais visíveis em webcams de cidade;
-- **vapor geotérmico** (ex.: webcams do USGS em Yellowstone).
-Confira e registre a **licença/termos de uso** (coluna `licenca`). Webcams costumam fornecer **imagens**
-(uma a cada N segundos), não vídeo: use `tipo_fonte=imagens`, coloque as imagens em `dados/brutos/<pasta>/` e
-informe `padrao_tempo_arquivo` (ex.: `%Y%m%d_%H%M%S`) e o `fuso_iana` do horário no nome do arquivo.
-Vídeos de banco de imagens (Pexels, Pixabay) sem GPS/hora servem só para detecção/segmentação, não para o ERA5.
-**Validação independente**: reserve um **dia inteiro ou outra câmera** que não entra no treino.
+Vídeos, quadros, pesos e arquivos do ERA5 ficam fora do Git (veja `.gitignore`).
 
-## 3. Definição operacional (preencher antes de anotar)
-- **Pluma** = região contígua de vapor/gás/emissão visível que sai de uma fonte identificada, incluindo
-  o núcleo denso e a porção difusa até onde o contraste permite distinguir do fundo (definir limiar, ex.: ≥ 50% dos
-  anotadores concordam).
-- **Não-pluma (negativos difíceis)**: nuvens, neblina, reflexos, poeira de outra origem, vapor de torre de
-  resfriamento *se* a pergunta for só sobre a fonte-alvo. Inclua esses exemplos no vídeo/anotação.
-- Quadros sem pluma também são anotados (arquivo `.txt` vazio) — são exemplos negativos.
+## Fonte dos dados
 
-## 4. Passo a passo
+A pluma não pode vir de um foco de fogo. Servem vapor e gás de vulcões, chaminés, torres de resfriamento ou campos geotérmicos.
+
+Para usar o ERA5, a fonte precisa ter local e horário conhecidos. Câmeras públicas fixas atendem a isso: webcams de vulcão (INGV para Etna e Stromboli, USGS para Kīlauea, CENAPRED para Popocatépetl), webcams de cidade que enquadram chaminés e as webcams do USGS em Yellowstone. Registre a licença ou os termos de uso na coluna `licenca`.
+
+Webcams costumam fornecer uma imagem a cada N segundos em vez de vídeo. Nesse caso, use `tipo_fonte=imagens`, coloque as imagens em `dados/brutos/<pasta>/` e informe `padrao_tempo_arquivo` (por exemplo `%Y%m%d_%H%M%S`) e o `fuso_iana` do horário que aparece no nome do arquivo.
+
+Vídeos de banco de imagens como Pexels e Pixabay, sem GPS nem hora, servem para treinar a detecção e a segmentação, mas não para a comparação com o vento.
+
+Quadros maiores que `extracao.lado_maior_px` (1920 por padrão) são reduzidos na extração, e a escala fica registrada em `quadros.csv`.
+
+## O que conta como pluma
+
+Defina isto antes de anotar.
+
+A pluma é a região contígua de vapor, gás ou emissão visível que sai de uma fonte identificada. Ela inclui o núcleo denso e a parte difusa até onde o contraste ainda a separa do fundo. Combine um critério para a borda, por exemplo a concordância de pelo menos metade dos anotadores.
+
+Nuvens, neblina, reflexos e poeira de outra origem não são pluma. Vapor de uma torre vizinha também não é, quando a pergunta é só sobre a fonte-alvo. Inclua esses casos nos dados, porque o modelo precisa aprender a ignorá-los. Quadros sem pluma também são anotados, com um arquivo `.txt` vazio.
+
+## Passo a passo
+
 | # | Comando | O que faz |
 |---|---|---|
-| 0 | editar `metadados/videos.csv` | registrar fonte, data/hora local + fuso, GPS, azimute da câmera, incertezas |
-| 1 | `python src/s01_extrair_quadros.py` | extrai quadros (vídeo ou imagens de webcam) com carimbo UTC e hash da fonte |
-| 2 | anotar no CVAT/Label Studio | caixas YOLO (classe `pluma`); exportar para `dados/anotacoes/<video>/` |
-| 3 | `python src/s02_dividir_dados.py` | divisão por grupo (local, data) ou por blocos temporais — sem vazamento |
-| 4 | `python src/s04_treinar_yolo.py` | treina e avalia no conjunto de teste; registra tudo |
-| 5 | `python src/s05_segmentar.py --video V --pesos P` | YOLO → SAM → atributos; gera overlays p/ **revisão humana** |
-| 6 | `python src/s06_analise_temporal.py --video V` | trilhas, lacunas, deslocamento aparente (px, px/s) |
-| 7 | `python src/s07_era5.py baixar/associar --video V` | ERA5 u10, v10, t2m no local/hora de cada quadro |
-| 8 | `python src/s08_comparar_vento.py --video V` | compatibilidade direção observada × vento |
-| 9 | `s03_super_resolucao.py`, `s02 --fonte sr/fsrcnn_x2`, `s09_avaliar.py comparar_sr` | efeito da SR (original × bicúbico × rede), nos mesmos quadros |
+| 0 | editar `metadados/videos.csv` | registra fonte, data e hora local com fuso, GPS, azimute da câmera e incertezas |
+| 1 | `python src/s01_extrair_quadros.py` | extrai quadros de vídeo ou de imagens de webcam, com horário em UTC e hash da fonte |
+| 2a | `python src/pre_anotar.py --video V --pos x,y` | propõe máscaras e caixas com o SAM2 a partir de um ponto na pluma |
+| 2b | anotar no CVAT ou Label Studio | revisa as propostas e exporta caixas YOLO (classe `pluma`) para `dados/anotacoes/<video>/` |
+| 3 | `python src/s02_dividir_dados.py` | divide por grupo (local e data) ou por blocos temporais, sem vazamento |
+| 4 | `python src/s04_treinar_yolo.py` | treina, avalia no conjunto de teste e registra a execução |
+| 5 | `python src/s05_segmentar.py --video V --pesos P` | roda YOLO e SAM, extrai atributos e gera overlays para revisão humana |
+| 6 | `python src/s06_analise_temporal.py --video V` | monta trilhas, marca lacunas e calcula o deslocamento aparente (px, px/s) |
+| 7 | `python src/s07_era5.py baixar/associar --video V` | obtém u10, v10 e t2m do ERA5 no local e na hora de cada quadro |
+| 8 | `python src/s08_comparar_vento.py --video V` | compara a direção observada com o vento |
+| 9 | `s03_super_resolucao.py`, `s02 --fonte sr/fsrcnn_x2`, `s09_avaliar.py comparar_sr` | mede o efeito da super-resolução (original, bicúbico e rede) nos mesmos quadros |
 
-## 5. Plano de validação
-1. Use **pelo menos 3 sequências** (dias/horários/condições distintos). `divisao.modo: grupos` treina com
-   umas e **testa em um dia inteiro nunca visto**; `grupos_teste_forcados` fixa qual será o teste.
-2. Se só houver uma sequência: `divisao.modo: blocos` corta em blocos contíguos (70/15/15%) e descarta
-   os quadros a menos de `buffer_s` das fronteiras. Declare no relatório que a independência é menor.
-3. Anote ~150–300 quadros espaçados (não consecutivos) para o treino inicial; use pré-anotação do próprio
-   modelo + correção manual para acelerar (active learning).
+As propostas do `pre_anotar.py` ficam em `dados/anotacoes/<video>/pre_anotacao/` e só viram rótulos depois de revisadas. Treinar com elas sem revisão e depois avaliar contra elas mediria o SAM contra ele mesmo. Para avaliar a segmentação, contorne alguns quadros à mão sem partir da proposta.
 
-## 6. Perguntas de pesquisa → onde são respondidas
+## Plano de validação
+
+Com pelo menos três sequências de dias, horários ou condições diferentes, use `divisao.modo: grupos`. O modelo treina com algumas e é testado em um dia inteiro que nunca viu. `grupos_teste_forcados` fixa qual grupo vai para o teste.
+
+Com uma sequência só, use `divisao.modo: blocos`. O vídeo é cortado em blocos contíguos nas proporções de `divisao.proporcoes`, e os quadros a menos de `buffer_s` segundos de cada fronteira são descartados. A independência entre treino e teste é menor nesse modo, e o relatório deve dizer isso.
+
+Para o treino inicial, anote de 150 a 300 quadros espaçados, não consecutivos.
+
+## Onde cada pergunta é respondida
+
 | Pergunta | Evidência gerada |
 |---|---|
-| Detector robusto a iluminação/distância/fundo? | mAP, P/R no teste, estratificado por `iluminacao`/`fundo` do CSV de metadados |
-| Segmentação consistente? | IoU/Dice vs máscaras revisadas (`s09 segmentacao`) |
-| Variação de área/orientação/centroide? | `trilhas.csv`, séries temporais |
-| Direção observada compatível com o vento? | `comparacao_vento.csv` (concordância de sinal, sensibilidade ao azimute ± incerteza; Pearson só se o vento variar — exige vários dias/horas) |
-| SR ajuda? | `comparacao_sr.csv`: mesmos quadros, 3 variantes + mapa de diferença |
+| O detector funciona com iluminação, distância e fundo diferentes? | mAP, precisão e revocação no teste, separados por `iluminacao` e `fundo` do CSV de metadados |
+| A segmentação é consistente? | IoU e Dice contra as máscaras revisadas (`s09 segmentacao`) |
+| Como área, orientação e centroide variam? | `trilhas.csv` e as séries temporais |
+| A direção observada é compatível com o vento? | `comparacao_vento.csv`: concordância de sinal e sensibilidade ao azimute ± incerteza. A correlação de Pearson só é calculada quando o vento varia, o que exige vários dias ou horas |
+| A super-resolução ajuda? | `comparacao_sr.csv`: os mesmos quadros nas três versões, com mapa de diferença |
 
-## 7. Limitações que devem constar em qualquer resultado
-- Atributos são **projeção 2D em pixels**; metros exigem calibração (focal, altura, inclinação, distância).
-- Deslocamento aparente **≠ velocidade física** e **≠ trajetória prevista**.
-- ERA5 é horário e ~0,25° (~28 km); vento de 10 m pode diferir do vento na altura da pluma e do microambiente.
-- Em câmera oblíqua, só a componente transversal à linha de visada aparece como `du`; a componente em profundidade é invisível.
-- Compatibilidade de direção = indício de associação, **não causalidade**.
-- Máscaras SAM são propostas; reporte quantas foram corrigidas (`origem_mascara`).
-- SR pode criar bordas/texturas falsas; use o mapa `diff_*` e o baseline bicúbico.
+## Limitações
 
-## 8. Reprodutibilidade
-Semente em `config.yaml`; `experimentos/registro.csv` guarda commit, hash da config, versão dos dados
-(hash da lista de quadros + rótulos, gerado pelo s02),
-métricas e artefatos; `ambiente.json` guarda versões de python/torch/ultralytics. Rode `pip freeze > experimentos/ambiente.txt`.
+Os atributos são a projeção da pluma na imagem, em pixels. Converter para metros exige calibrar a câmera (distância focal, altura, inclinação e distância até a pluma).
 
-## 9. Como testar
+O deslocamento aparente não é velocidade física nem trajetória prevista.
+
+O ERA5 tem resolução horária e grade de cerca de 0,25° (uns 28 km). O vento a 10 m pode ser diferente do vento na altura da pluma e do que acontece no local.
+
+Numa câmera oblíqua, só a componente do vento transversal à linha de visada aparece como `du`. A componente em profundidade não é visível.
+
+Quando a pluma está presa à fonte, o centroide oscila sem um sentido definido, e a inclinação da pluma indica melhor a direção do vento. Foi o que mostrou o vídeo da chaminé.
+
+Direção compatível com o vento indica uma associação possível, mas não prova causa.
+
+As máscaras do SAM são propostas. Informe quantas foram corrigidas (coluna `origem_mascara`).
+
+A super-resolução pode criar bordas e texturas falsas. Confira o mapa `diff_*` e compare com a versão bicúbica.
+
+## Reprodutibilidade
+
+A semente fica em `config.yaml`. Cada execução registra em `experimentos/registro.csv` o commit, o hash da config, a versão dos dados (hash da lista de quadros e rótulos, gerado pelo s02), as métricas e os artefatos. O arquivo `ambiente.json` guarda as versões de Python, torch e ultralytics. Para registrar o ambiente completo, rode `pip freeze > experimentos/ambiente.txt`.
+
+## Como testar
+
 ```bash
 pip install -r requirements.txt
 python testes/teste_ponta_a_ponta.py             # rápido, ~30 s, sem YOLO/SAM
 python testes/teste_ponta_a_ponta.py --completo  # treina YOLO e roda SAM2, ~10–15 min em CPU
 ```
-O teste gera uma webcam **sintética** (3 dias, chaminé com pluma de vapor, nuvens como distratores,
-ERA5 falso com vento para leste nos dias 1–2 e para oeste no dia 3) numa cópia em `testes/saida/`,
-roda as etapas e verifica horários em UTC, divisão sem vazamento, direção do vento recuperada e
-avaliação sem vazamento. Termina com `TUDO CERTO` ou lista as falhas. Seus dados reais não são tocados.
-Isso testa o código, **não** o desempenho em dados reais.
 
-| Etapa | Testado? |
+O teste trabalha numa cópia em `testes/saida/` e não mexe nos seus dados. Ele gera uma webcam sintética de 3 dias, com uma chaminé soltando vapor, nuvens como distratores e um ERA5 falso com vento para leste nos dias 1 e 2 e para oeste no dia 3. Depois roda as etapas e confere os horários em UTC, a divisão sem vazamento, a direção do vento e a avaliação da segmentação. No fim, mostra `TUDO CERTO` ou a lista de falhas.
+
+O teste verifica o código, não o desempenho com dados reais.
+
+| Etapa | Testada? |
 |---|---|
-| s01 vídeo (.mp4) e sequência de imagens de webcam, conversão de fuso para UTC | sim |
-| s02 modos `grupos` e `blocos`, recusa com 1 grupo, limpeza de divisão anterior | sim |
-| s03 bicúbico | sim — **FSRCNN/ESPCN não testados** (exigem `opencv-contrib-python` + arquivo `.pb`) |
-| s04 treino YOLO11n + avaliação no teste + registro | sim (CPU, 15 épocas) |
-| s05 YOLO → SAM2 → atributos, máscara automática separada da revisada | sim |
+| s01 com vídeo (.mp4) e com imagens de webcam, conversão de fuso para UTC | sim |
+| s02 nos modos `grupos` e `blocos`, recusa com 1 grupo, limpeza da divisão anterior | sim |
+| s03 bicúbico | sim. FSRCNN e ESPCN não foram testados (exigem `opencv-contrib-python` e o arquivo `.pb`) |
+| s04 treino do YOLO11n, avaliação no teste e registro | sim (CPU, 15 épocas) |
+| s05 YOLO, SAM2 e atributos, com a máscara automática separada da revisada | sim |
 | s06 trilhas com lacunas relativas ao intervalo de amostragem | sim |
-| s07 `associar` (interpolação, nível de 10 m) | sim — **`baixar` não testado** (exige conta no Copernicus CDS) |
-| s08 concordância de sinal (vento para leste e para oeste) | sim |
-| s09 detecção, segmentação (auto × revisada), comparar_sr | detecção e segmentação sim; comparar_sr não |
+| s07 `associar` (interpolação, nível de 10 m) | sim. `baixar` não foi testado (exige conta no Copernicus CDS) |
+| s08 concordância de sinal com vento para leste e para oeste | sim |
+| s09 detecção, segmentação (automática contra revisada) e comparar_sr | detecção e segmentação sim; comparar_sr não |
+| `pre_anotar.py` no vídeo da chaminé | sim (67 de 67 quadros com máscara proposta) |
