@@ -158,6 +158,7 @@ def main() -> None:
     cfg = yaml.safe_load(open(proj / "config.yaml"))
     cfg["yolo"].update(epocas=15, imgsz=320, batch=8, conf_inferencia=0.1)
     cfg["super_resolucao"]["metodo"] = "bicubico"
+    cfg["divisao"]["modo"] = "grupos"
     yaml.safe_dump(cfg, open(proj / "config.yaml", "w"), allow_unicode=True, sort_keys=False)
 
     print(f"Projeto de teste em {proj}\n\n[1] gerando webcam sintética e ERA5 falso")
