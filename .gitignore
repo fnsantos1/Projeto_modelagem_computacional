@@ -15,3 +15,7 @@ __pycache__/
 .venv/
 .DS_Store
 testes/saida/
+
+# rótulos (pequenos, necessários para reproduzir)
+!dados/anotacoes/**/*.txt
+!dados/anotacoes/**/*.csv
