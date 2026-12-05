@@ -9,7 +9,8 @@ Passos:
      componentes conexos e calcula, para cada um, o eixo principal (PCA) apontando para CIMA.
      lean = componente horizontal desse eixo (-1..1; + = topo tomba para a DIREITA da imagem),
      média ponderada pela área. Só entram componentes alongados (excentricidade >= --exc-min).
-  2. era5 baixar: vento a 10 m e a 100 m (u, v) do ERA5 para os dias das imagens (exige ~/.cdsapirc).
+  2. era5: vento a 10 m e a 100 m (u, v) do ERA5 para os dias e horas das imagens (exige ~/.cdsapirc),
+     um pedido por mês (o CDS limita o tamanho de cada pedido); arquivos em dados/era5/ijmond/.
   3. comparar: para cada câmera, procura o azimute (para onde a câmera aponta) que maximiza a
      concordância de sinal entre lean e a componente do vento na horizontal da imagem
        u_img = |V| cos(vento_vai_para - (azimute + 90°))
@@ -88,27 +89,57 @@ def cmd_inclinacao(args) -> None:
                                        lean_mediano=("lean", "median")).round(2))
 
 
+def baixar_dividindo(cliente, req: dict, prefixo: Path) -> list[dict]:
+    """Baixa o pedido; se o CDS recusar por tamanho ("cost limits"), divide os dias ao meio e tenta de novo."""
+    alvo = prefixo.with_suffix(".nc")
+    if alvo.exists():
+        return [req]
+    try:
+        print(f"pedindo {req['year'][0]}-{req['month'][0]} dias {req['day'][0]}..{req['day'][-1]} "
+              f"({len(req['day'])} dias x {len(req['time'])} horas)", flush=True)
+        cliente.retrieve("reanalysis-era5-single-levels", req, str(alvo))
+        return [req]
+    except Exception as e:
+        if "cost" not in str(e).lower() or len(req["day"]) == 1:
+            raise
+        meio = len(req["day"]) // 2
+        a, b = dict(req, day=req["day"][:meio]), dict(req, day=req["day"][meio:])
+        print("  grande demais: dividindo em duas partes", flush=True)
+        return (baixar_dividindo(cliente, a, prefixo.with_name(prefixo.name + "a")) +
+                baixar_dividindo(cliente, b, prefixo.with_name(prefixo.name + "b")))
+
+
 def cmd_era5(args) -> None:
     import cdsapi
     import xarray as xr
     df = pd.read_csv(OUT / "inclinacao.csv")
-    dias = pd.to_datetime(sorted(df.dia.unique()))
-    alvo = RAIZ / "dados" / "era5" / "ijmond_era5.nc"
-    alvo.parent.mkdir(parents=True, exist_ok=True)
-    req = {"product_type": ["reanalysis"],
-           "variable": ["10m_u_component_of_wind", "10m_v_component_of_wind",
-                        "100m_u_component_of_wind", "100m_v_component_of_wind"],
-           "year": sorted({f"{d:%Y}" for d in dias}), "month": sorted({f"{d:%m}" for d in dias}),
-           "day": sorted({f"{d:%d}" for d in dias}), "time": [f"{h:02d}:00" for h in range(24)],
-           "area": [LAT + 0.5, LON - 0.5, LAT - 0.5, LON + 0.5],
-           "data_format": "netcdf", "download_format": "unarchived"}
-    if not alvo.exists():
-        cdsapi.Client().retrieve("reanalysis-era5-single-levels", req, str(alvo))
-    (OUT / "requisicao_era5.json").write_text(json.dumps(req, indent=2))
-    ds = xr.open_dataset(alvo)
-    tdim = "valid_time" if "valid_time" in ds.coords else "time"
+    df = df[df.lean.notna()] if args.so_medidas else df
+    t_all = pd.to_datetime(df.t_utc, utc=True).dt.tz_localize(None)
+    pasta = RAIZ / "dados" / "era5" / "ijmond"
+    pasta.mkdir(parents=True, exist_ok=True)
+    # O CDS limita o "custo" de cada pedido (combinações dia x hora x variável): um pedido POR MÊS,
+    # só com os dias e as horas (piso e teto da hora de cada imagem) que aparecem nas fotos.
+    pedidos = []
+    for (ano, mes), g in t_all.groupby([t_all.dt.year, t_all.dt.month]):
+        horas = sorted(set(g.dt.floor("h").dt.hour) | set(g.dt.ceil("h").dt.hour % 24))
+        req = {"product_type": ["reanalysis"],
+               "variable": ["10m_u_component_of_wind", "10m_v_component_of_wind",
+                            "100m_u_component_of_wind", "100m_v_component_of_wind"],
+               "year": [f"{ano}"], "month": [f"{mes:02d}"], "day": sorted({f"{d:%d}" for d in g}),
+               "time": [f"{h:02d}:00" for h in horas],
+               "area": [LAT + 0.5, LON - 0.5, LAT - 0.5, LON + 0.5],
+               "data_format": "netcdf", "download_format": "unarchived"}
+        pedidos += baixar_dividindo(cdsapi.Client(), req, pasta / f"era5_{ano}{mes:02d}")
+    (OUT / "requisicoes_era5.json").write_text(json.dumps(pedidos, indent=2))
+    dss = [xr.open_dataset(f) for f in sorted(pasta.glob("era5_*.nc"))]
+    tdim = "valid_time" if "valid_time" in dss[0].coords else "time"
+    ds = xr.concat(dss, dim=tdim).sortby(tdim)
+    ds = ds.isel({tdim: ~pd.Index(ds[tdim].values).duplicated()})
     t = pd.to_datetime(df.t_utc, utc=True).dt.tz_localize(None)
-    p = ds.interp(latitude=LAT, longitude=LON).interp({tdim: xr.DataArray(t.values, dims="i")})
+    pt = ds.interp(latitude=LAT, longitude=LON)
+    p = pt.interp({tdim: xr.DataArray(t.values, dims="i")})
+    pn = pt.sel({tdim: xr.DataArray(t.values, dims="i")}, method="nearest")  # se faltar a hora vizinha
+    p = p.fillna(pn)
     out = df[["imagem", "camera", "t_utc", "dia"]].copy()
     for alt, (nu, nv) in {"10m": ("u10", "v10"), "100m": ("u100", "v100")}.items():
         u, v = p[nu].values, p[nv].values
@@ -192,7 +223,9 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("inclinacao"); a.add_argument("--base", required=True)
     a.add_argument("--area-min", type=int, default=400); a.add_argument("--exc-min", type=float, default=0.8)
-    sub.add_parser("era5")
+    e = sub.add_parser("era5")
+    e.add_argument("--todas", dest="so_medidas", action="store_false",
+                   help="pede ERA5 também para imagens sem inclinação medida (padrão: só as medidas)")
     c = sub.add_parser("comparar"); c.add_argument("--lean-min", type=float, default=0.15)
     c.add_argument("--vel-min", type=float, default=2.0); c.add_argument("--n-perm", type=int, default=200)
     args = ap.parse_args()
