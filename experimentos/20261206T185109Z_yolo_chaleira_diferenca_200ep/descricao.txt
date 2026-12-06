@@ -1,0 +1,1 @@
+Treino YOLO com dados/yolo_diferenca/dataset.yaml

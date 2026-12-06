@@ -1,0 +1,70 @@
+projeto:
+  nome: deteccao-pluma
+  semente: 42
+classes:
+- pluma
+caminhos:
+  videos_brutos: dados/brutos
+  quadros: dados/quadros
+  anotacoes: dados/anotacoes
+  sr: dados/sr
+  metadados_videos: metadados/videos.csv
+  divisao: metadados/divisao.csv
+  resultados: resultados
+  experimentos: experimentos
+extracao:
+  fps_amostragem: 2
+  formato: png
+  lado_maior_px: 1920
+divisao:
+  modo: blocos
+  buffer_s: 1.5
+  agrupar_por:
+  - local
+  - data_local
+  proporcoes:
+    treino: 0.6
+    val: 0.2
+    teste: 0.2
+  grupos_teste_forcados: []
+super_resolucao:
+  habilitar: false
+  metodo: fsrcnn
+  fator: 2
+  modelo_pb: modelos/FSRCNN_x2.pb
+  aplicar_se_lado_menor_px: 720
+yolo:
+  modelo_base: yolo11s.pt
+  imgsz: 640
+  epocas: 150
+  batch: 16
+  paciencia: 50
+  aumentos:
+    hsv_h: 0.01
+    hsv_s: 0.4
+    hsv_v: 0.4
+    degrees: 0.0
+    translate: 0.1
+    scale: 0.3
+    fliplr: 0.0
+    flipud: 0.0
+    mosaic: 0.5
+  conf_inferencia: 0.25
+sam:
+  modelo: sam2.1_b.pt
+rastreamento:
+  iou_min: 0.2
+  dist_max_frac: 0.15
+  lacuna_max_intervalos: 2.5
+camera:
+  modo: obliqua
+era5:
+  produto: reanalysis-era5-single-levels
+  variaveis:
+  - 10m_u_component_of_wind
+  - 10m_v_component_of_wind
+  - 2m_temperature
+  niveis_hpa: []
+  margem_graus: 0.5
+  metodo_associacao: interpolacao
+  arquivo: dados/era5/era5.nc
