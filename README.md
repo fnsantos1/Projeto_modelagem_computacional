@@ -86,6 +86,7 @@ Nuvens, neblina, reflexos e poeira de outra origem não são pluma. Vapor de uma
 | 8 | `python src/s08_comparar_vento.py --video V` | compara a direção observada com o vento |
 | 5b | `python src/s05b_segmentar_fundo.py --video V --t-ini 17 --t-fim 98` | segmenta por subtração de fundo (sem treino), após alinhar os quadros; foi o método usado nos resultados |
 | 3b | `python src/s03b_teste_degradacao.py --video V --t-ini 17 --t-fim 98` | reduz e amplia os quadros (bicúbica, com e sem nitidez), segmenta de novo e compara com o original (P5); mede o IoU entre quadros seguidos (P2) |
+| 3c | `python src/s03c_entrada_diferenca.py --video V --t-ini 17 --t-fim 98` e `python src/s02_dividir_dados.py --fonte diferenca` | gera a entrada do YOLO com a diferença em relação ao fundo (fundo = mediana só dos quadros de treino) |
 | 10 | `python src/s10_ijmond_vento.py inclinacao/era5/comparar` | mede a inclinação das plumas da IJmond, baixa o ERA5 e estima o azimute de cada câmera |
 | 9 | `s03_super_resolucao.py`, `s02 --fonte sr/fsrcnn_x2`, `s09_avaliar.py comparar_sr` | mede o efeito da super-resolução (original, bicúbico e rede) nos mesmos quadros |
 
