@@ -1,0 +1,5 @@
+versao,fator,nitidez,quadros_com_pluma,em_comum,so_original,so_versao,iou_mediano,iou_q1
+original,1,False,104,,,,,
+LR4,4,False,104,103.0,1.0,1.0,0.952,0.925
+LR8,8,False,106,103.0,1.0,3.0,0.913,0.854
+LR4S,4,True,102,101.0,3.0,1.0,0.945,0.914

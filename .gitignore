@@ -4,8 +4,8 @@ dados/**
 !dados/**/
 !dados/**/.gitkeep
 resultados/**
+!resultados/**/
 !resultados/.gitkeep
-experimentos/*/
 modelos/
 *.pt
 *.pb
@@ -19,3 +19,19 @@ testes/saida/
 # rótulos (pequenos, necessários para reproduzir)
 !dados/anotacoes/**/*.txt
 !dados/anotacoes/**/*.csv
+
+# resultados pequenos (tabelas, parâmetros e figuras), sem as máscaras quadro a quadro
+!resultados/**/*.csv
+!resultados/**/*.json
+!resultados/**/*.png
+!resultados/**/folha_overlays.jpg
+resultados/**/mascaras/**
+
+# experimentos: config, descrição, métricas e pesos finais (best.pt, ~5 MB)
+experimentos/*/**
+!experimentos/*/**/
+!experimentos/**/config.yaml
+!experimentos/**/descricao.txt
+!experimentos/**/*.csv
+!experimentos/**/*.json
+!experimentos/**/best.pt

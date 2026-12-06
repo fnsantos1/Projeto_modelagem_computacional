@@ -4,7 +4,24 @@ Este projeto detecta plumas em vídeo ou em imagens de webcam, segmenta cada uma
 
 ## Situação atual
 
-O primeiro vídeo real é `CHAMINE_20261130`: 33 s de uma chaminé industrial soltando vapor, gravados com celular em 4K. Os 67 quadros já foram extraídos e pré-anotados com o SAM2, mas as máscaras ainda não passaram por revisão humana e o YOLO ainda não foi treinado com elas. O horário vem do nome do arquivo do WhatsApp e o fuso foi suposto; local e direção da câmera ainda não foram informados, então a comparação com o ERA5 está pendente.
+O trabalho final usa dois conjuntos:
+
+- **`CHALEIRA_20261204`**: vídeo próprio do vapor de uma chaleira, gravado em 04/12/2026 às 22:57:57 UTC em Caçapava (SP), com GPS e azimute da câmera (308° ± 10°). São 160 quadros rotulados (130 pré-anotados e revisados, 30 anotados à mão no Roboflow), divididos em blocos sem vazamento: 84 de treino, 35 de validação, 30 de teste e 10 descartados.
+- **IJmond** (Hsu e Touska, 2026, CC BY 4.0): 900 imagens de fumaça industrial com máscaras, usadas para comparar a inclinação da pluma com o vento do ERA5 em muitas datas (`s10`).
+
+O relatório final está em [`docs/relatorio_pluma_ABNT.pdf`](docs/relatorio_pluma_ABNT.pdf). Resultados principais:
+
+| Pergunta | Resultado |
+|---|---|
+| P1 detecção | YOLO11n com mAP50 de teste de 0,080 no melhor caso (quadros realçados, 640 px) |
+| P2 segmentação | subtração de fundo (`s05b`) segmentou 104/162 quadros, contra 31/201 do YOLO+SAM2; IoU de 0,95 entre máscaras do original e de quadros degradados |
+| P3 variação no tempo | área mediana de 68,7 mil px no início e 4,6 mil px no fim, com duas pausas sem vapor |
+| P4 vento | chaleira: inconclusivo frente ao IFS (p = 0,42); IJmond: 77 % a 81 % de concordância com o ERA5 em validação cruzada por dia (p ≤ 0,01) |
+| P5 super-resolução | reduzir e ampliar de volta mudou pouco as máscaras (IoU 0,91 a 0,95); entrada de 1280 px piorou o YOLO (0,050) |
+
+O ERA5 de 04/12/2026 só sai por volta de 09/12/2026; para a chaleira foi usada a previsão aberta do IFS (ECMWF), rodada de 04/12 às 18 UTC. Os vídeos de chaminé e de São Januário testados no início foram descartados por falta de metadados confiáveis.
+
+Execuções válidas em `experimentos/registro.csv`: `20261205T024137Z_yolo_chaleira`, `20261205T024722Z_yolo_chaleira_realce` e `20261205T025153Z_yolo_chaleira_realce_1280`. A execução `20261205T023510Z_yolo_chaleira` rodou com uma linha duplicada em `videos.csv` e deve ser ignorada.
 
 ## Instalação
 
@@ -26,7 +43,7 @@ dados/quadros/         quadros extraídos + quadros.csv (t_utc, sha256 do vídeo
 dados/anotacoes/<video>/<quadro>.txt            rótulos YOLO
 dados/anotacoes/<video>/mascaras_revisadas/     máscaras validadas (png)
 dados/sr/              versões ampliadas, vinculadas ao original (vinculos.csv)
-src/                   scripts s01…s09
+src/                   scripts s01…s10
 experimentos/          registro.csv + 1 pasta por execução (config, pesos, métricas)
 resultados/<video>/    atributos.csv, trilhas.csv, era5_por_quadro.csv, figuras
 ```
@@ -67,6 +84,9 @@ Nuvens, neblina, reflexos e poeira de outra origem não são pluma. Vapor de uma
 | 6 | `python src/s06_analise_temporal.py --video V` | monta trilhas, marca lacunas e calcula o deslocamento aparente (px, px/s) |
 | 7 | `python src/s07_era5.py baixar/associar --video V` | obtém u10, v10 e t2m do ERA5 no local e na hora de cada quadro |
 | 8 | `python src/s08_comparar_vento.py --video V` | compara a direção observada com o vento |
+| 5b | `python src/s05b_segmentar_fundo.py --video V --t-ini 17 --t-fim 98` | segmenta por subtração de fundo (sem treino), após alinhar os quadros; foi o método usado nos resultados |
+| 3b | `python src/s03b_teste_degradacao.py --video V --t-ini 17 --t-fim 98` | reduz e amplia os quadros (bicúbica, com e sem nitidez), segmenta de novo e compara com o original (P5); mede o IoU entre quadros seguidos (P2) |
+| 10 | `python src/s10_ijmond_vento.py inclinacao/era5/comparar` | mede a inclinação das plumas da IJmond, baixa o ERA5 e estima o azimute de cada câmera |
 | 9 | `s03_super_resolucao.py`, `s02 --fonte sr/fsrcnn_x2`, `s09_avaliar.py comparar_sr` | mede o efeito da super-resolução (original, bicúbico e rede) nos mesmos quadros |
 
 As propostas do `pre_anotar.py` ficam em `dados/anotacoes/<video>/pre_anotacao/` e só viram rótulos depois de revisadas. Treinar com elas sem revisão e depois avaliar contra elas mediria o SAM contra ele mesmo. Para avaliar a segmentação, contorne alguns quadros à mão sem partir da proposta.
@@ -86,8 +106,8 @@ Para o treino inicial, anote de 150 a 300 quadros espaçados, não consecutivos.
 | O detector funciona com iluminação, distância e fundo diferentes? | mAP, precisão e revocação no teste, separados por `iluminacao` e `fundo` do CSV de metadados |
 | A segmentação é consistente? | IoU e Dice contra as máscaras revisadas (`s09 segmentacao`) |
 | Como área, orientação e centroide variam? | `trilhas.csv` e as séries temporais |
-| A direção observada é compatível com o vento? | `comparacao_vento.csv`: concordância de sinal e sensibilidade ao azimute ± incerteza. A correlação de Pearson só é calculada quando o vento varia, o que exige vários dias ou horas |
-| A super-resolução ajuda? | `comparacao_sr.csv`: os mesmos quadros nas três versões, com mapa de diferença |
+| A direção observada é compatível com o vento? (IJmond: `resultados/IJMOND/comparacao_vento.csv`) | `comparacao_vento.csv`: concordância de sinal e sensibilidade ao azimute ± incerteza. A correlação de Pearson só é calculada quando o vento varia, o que exige vários dias ou horas |
+| A super-resolução ajuda? | `resultados/<video>_degradacao/resumo.csv` (s03b): mesmas máscaras em quadros degradados e ampliados |
 
 ## Limitações
 

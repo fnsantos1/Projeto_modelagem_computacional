@@ -1,0 +1,78 @@
+# ======================================================================
+# Configuração central do projeto de detecção e análise de pluma.
+# Toda execução copia este arquivo para experimentos/<id>/config.yaml.
+# ======================================================================
+projeto:
+  nome: deteccao-pluma
+  semente: 42
+
+classes: [pluma]          # definição operacional em README.md, seção 2
+
+caminhos:
+  videos_brutos: dados/brutos          # cópia original, NUNCA modificar
+  quadros: dados/quadros
+  anotacoes: dados/anotacoes            # formato YOLO (txt) + máscaras revisadas (png)
+  sr: dados/sr
+  metadados_videos: metadados/videos.csv
+  divisao: metadados/divisao.csv
+  resultados: resultados
+  experimentos: experimentos
+
+extracao:
+  fps_amostragem: 2        # quadros/s extraídos (vídeo). Sequência de imagens: usa todas
+  formato: png
+  lado_maior_px: 1920       # reduz quadros maiores (ex.: 4K); a escala fica em quadros.csv
+
+divisao:
+  modo: blocos             # grupos (>= 3 vídeos/dias) | blocos (poucos vídeos: cortes temporais)
+  buffer_s: 1.5            # modo blocos: descarta quadros a menos disso de cada fronteira (vídeo curto: 1–2 s)
+  agrupar_por: [local, data_local]   # grupos inteiros vão para um único conjunto
+  proporcoes: {treino: 0.6, val: 0.2, teste: 0.2}   # vídeo de 33 s: blocos de ~20 / 7 / 7 s
+  # Opcional: forçar o vídeo do próprio grupo como teste independente
+  grupos_teste_forcados: []
+
+super_resolucao:
+  habilitar: false
+  metodo: fsrcnn           # fsrcnn | espcn | bicubico (linha de base)
+  fator: 2
+  modelo_pb: modelos/FSRCNN_x2.pb
+  aplicar_se_lado_menor_px: 720
+
+yolo:
+  modelo_base: yolo11n.pt
+  imgsz: 640
+  epocas: 100
+  batch: 16
+  paciencia: 20
+  aumentos:                # variações plausíveis para câmera fixa ao ar livre
+    hsv_h: 0.01
+    hsv_s: 0.4
+    hsv_v: 0.4
+    degrees: 0.0           # pluma tem orientação física: evitar rotações grandes
+    translate: 0.1
+    scale: 0.3
+    fliplr: 0.0            # espelhar inverte a direção do vento: desligado
+    flipud: 0.0
+    mosaic: 0.5
+  conf_inferencia: 0.25
+
+sam:
+  modelo: sam2.1_b.pt
+
+rastreamento:
+  iou_min: 0.2
+  dist_max_frac: 0.15      # distância máx. entre centroides (fração da diagonal)
+  lacuna_max_intervalos: 2.5  # lacuna > 2,5 x intervalo mediano entre quadros => nova trilha (não interpolar)
+                              # vale para vídeo (0,5 s) e webcam (30 s, 60 s...)
+
+camera:                    # preencher em metadados/videos.csv por vídeo
+  modo: obliqua            # obliqua (câmera no solo) | nadir (drone olhando para baixo)
+
+era5:
+  produto: reanalysis-era5-single-levels
+  variaveis: [10m_u_component_of_wind, 10m_v_component_of_wind, 2m_temperature]
+  # Para vento em altitude use reanalysis-era5-pressure-levels e niveis_hpa
+  niveis_hpa: []          # ex.: [850] para vento na altura de uma pluma vulcânica; usa o 1º nível
+  margem_graus: 0.5
+  metodo_associacao: interpolacao   # interpolacao | mais_proximo
+  arquivo: dados/era5/era5.nc

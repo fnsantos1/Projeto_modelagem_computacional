@@ -1,0 +1,12 @@
+{
+  "video": "CHALEIRA_20261204_LR4S",
+  "t_ini": 17.0,
+  "t_fim": 98.0,
+  "t_ref": null,
+  "roi": "0.3125,0.074,0.719,0.8",
+  "limiar": 3.0,
+  "sigma": 6.0,
+  "area_min": 500,
+  "largura": 960,
+  "t_ref_usado": 57.527816
+}
