@@ -1,5 +1,11 @@
 # Detecção e análise de pluma
 
+**Link Youtube:** https://youtu.be/7YXsBI3eIWA
+
+---
+
+
+
 Este projeto detecta plumas em vídeo ou em imagens de webcam, segmenta cada uma, mede atributos visuais em pixels, acompanha como elas mudam ao longo do tempo e compara o deslocamento observado com o vento do ERA5. O detector é um YOLO e a segmentação usa o SAM2.
 
 ## Situação atual
