@@ -6,7 +6,7 @@ Este projeto detecta plumas em vídeo ou em imagens de webcam, segmenta cada uma
 
 O trabalho final usa dois conjuntos:
 
-- **`CHALEIRA_20261204`**: vídeo próprio do vapor de uma chaleira, gravado em 04/12/2026 às 22:57:57 UTC em Caçapava (SP), com GPS e azimute da câmera (308° ± 10°). São 160 quadros rotulados (130 pré-anotados e revisados, 30 anotados à mão no Roboflow), divididos em blocos sem vazamento: 84 de treino, 35 de validação, 30 de teste e 10 descartados.
+- **`CHALEIRA_20261204`**: vídeo próprio do vapor de uma chaleira, gravado em 04/12/2026 às 22:57:57 UTC em Caçapava (SP), com GPS e azimute da câmera (308° ± 10°). São 159 quadros rotulados (129 pré-anotados e revisados, 30 anotados à mão no Roboflow), divididos em blocos sem vazamento: 84 de treino, 35 de validação, 30 de teste e 10 descartados.
 - **IJmond** (Hsu e Touska, 2026, CC BY 4.0): 900 imagens de fumaça industrial com máscaras, usadas para comparar a inclinação da pluma com o vento do ERA5 em muitas datas (`s10`).
 
 O relatório final está em [`docs/relatorio_pluma_ABNT.pdf`](docs/relatorio_pluma_ABNT.pdf). Resultados principais:
