@@ -21,6 +21,10 @@ O relatório final está em [`docs/relatorio_pluma_ABNT.pdf`](docs/relatorio_plu
 
 O ERA5 de 04/12/2026 só sai por volta de 09/12/2026; para a chaleira foi usada a previsão aberta do IFS (ECMWF), rodada de 04/12 às 18 UTC. Os vídeos de chaminé e de São Januário testados no início foram descartados por falta de metadados confiáveis.
 
+### Notebook de execução
+
+O arquivo [`projeto_modelagem_computacional.ipynb`](projeto_modelagem_computacional.ipynb) registra a execução completa no Google Colab (GPU T4), na ordem em que foi feita: extração dos quadros, rótulos, divisão, treinos do YOLO, segmentação, IFS da chaleira, IJmond/ERA5 e os commits. Ele inclui duas etapas que não têm script próprio em `src/`: a geração dos quadros realçados (`dados/realce/`) e a extração e interpolação do vento do IFS para o horário do vídeo. As credenciais são lidas dos Secrets do Colab e não aparecem no arquivo.
+
 Execuções válidas em `experimentos/registro.csv`: `20261205T024137Z_yolo_chaleira`, `20261205T024722Z_yolo_chaleira_realce` e `20261205T025153Z_yolo_chaleira_realce_1280` `20261206T183903Z_yolo_chaleira_diferenca`, `20261206T185109Z_yolo_chaleira_diferenca_200ep` e `20261206T185747Z_yolo_chaleira_diferenca_11s`. A execução `20261205T023510Z_yolo_chaleira` rodou com uma linha duplicada em `videos.csv` e deve ser ignorada.
 
 ## Instalação
