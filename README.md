@@ -15,7 +15,7 @@ O relatório final está em [`docs/relatorio_pluma_ABNT.pdf`](docs/relatorio_plu
 |---|---|
 | P1 detecção | YOLO11 com mAP50 de teste entre 0,24 e 0,33 quando a entrada é a diferença em relação ao fundo (`s03c`), contra 0,080 com quadros realçados; treinar mais (200 épocas, YOLO11s) melhorou a validação, mas não o teste |
 | P2 segmentação | subtração de fundo (`s05b`) segmentou 104/162 quadros, contra 31/201 do YOLO+SAM2; IoU de 0,95 entre máscaras do original e de quadros degradados |
-| P3 variação no tempo | área mediana de 67,78 mil px no início e 4,4 mil px no fim, com duas pausas sem vapor |
+| P3 variação no tempo | área mediana de 67,8 mil px no início e 4,4 mil px no fim, com duas pausas sem vapor |
 | P4 vento | chaleira: inconclusivo frente ao IFS (p = 0,42); IJmond: 77 % a 81 % de concordância com o ERA5 em validação cruzada por dia (p ≤ 0,01) |
 | P5 super-resolução | reduzir e ampliar de volta mudou pouco as máscaras (IoU 0,91 a 0,95); entrada de 1280 px piorou o YOLO (0,050) |
 
